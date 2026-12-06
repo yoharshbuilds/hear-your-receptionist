@@ -62,28 +62,71 @@
       </div>
     </div>
 
-    <div class="card phone">
-      <div class="phone-head">
-        <div>
-          <h2>Call it</h2>
-          <span id="phoneStatus" class="status">Ready</span>
-        </div>
-        <div class="toggles">
-          <label><input type="checkbox" id="voiceOn" checked> Voice</label>
-          <label><input type="checkbox" id="micOn" checked> Mic</label>
-        </div>
-      </div>
-      <label class="field small-field">Voice<select id="voice"></select></label>
-      <div id="transcript" class="transcript" aria-live="polite"></div>
-      <div class="interim"><span id="micState" class="mic">Mic ready</span> <span id="interim" class="muted"></span></div>
-      <form id="replyForm" class="reply">
-        <input id="reply" type="text" autocomplete="off" placeholder="Type what the caller says…" disabled>
-        <button id="sendBtn" type="submit" disabled>Send</button>
+    <div class="card">
+      <h2>Try it on your phone</h2>
+      <p class="muted small">Enter your number. The business texts you and calls you back within seconds, the way Speed to Lead works.</p>
+      <form id="phoneForm" class="phone-form">
+        <input id="phone" type="tel" autocomplete="tel" placeholder="+1 602 555 0100" aria-label="Your phone number">
+        <button type="submit" class="primary">Call me</button>
       </form>
-      <div class="call-actions">
-        <button id="callBtn" type="button" class="primary call">Call</button>
-        <button id="hangBtn" type="button" class="hang" hidden>Hang up</button>
+      <p id="phoneErr" class="error small" hidden>Enter a full phone number.</p>
+      <button id="callAgain" type="button" hidden>Start over with another number</button>
+      <div class="settings">
+        <label class="field small-field">Receptionist voice<select id="voice"></select></label>
+        <div class="toggles">
+          <label><input type="checkbox" id="voiceOn" checked> Speak out loud</label>
+          <label><input type="checkbox" id="micOn" checked> Answer with my mic</label>
+        </div>
       </div>
+      <p class="demo-note">Demo: the call and the texts run in this browser. Nothing is sent to your real phone. A live version would use a phone provider such as Twilio or Vapi.</p>
+    </div>
+  </div>
+
+  <div id="live" class="live" hidden>
+    <div class="device">
+      <div class="device-bar"><span>Phone call</span><span id="callTimer" class="timer"></span></div>
+      <div id="callScreen" class="call-screen">
+        <div class="caller-id">
+          <div class="avatar" aria-hidden="true">☎</div>
+          <b class="bizname"></b>
+          <span class="bizphone muted small"></span>
+          <span id="callState" class="call-state"></span>
+        </div>
+        <div class="incoming-actions">
+          <button id="declineBtn" type="button" class="round decline" aria-label="Decline">✕</button>
+          <button id="acceptBtn" type="button" class="round accept" aria-label="Accept">✆</button>
+        </div>
+        <div id="transcript" class="transcript" aria-live="polite"></div>
+        <div class="interim"><span id="micState" class="mic">Mic ready</span> <span id="interim" class="muted"></span></div>
+        <form id="replyForm" class="reply">
+          <input id="reply" type="text" autocomplete="off" placeholder="Or type what you'd say…" disabled>
+          <button id="sendBtn" type="submit" disabled>Send</button>
+        </form>
+        <button id="hangBtn" type="button" class="hang">Hang up</button>
+      </div>
+    </div>
+
+    <div class="device">
+      <div class="device-bar"><span>Messages <i id="smsBadge" class="badge" hidden></i></span><span class="muted">to <span id="smsTo"></span></span></div>
+      <div class="sms-head"><b class="bizname"></b><span class="bizphone muted small"></span></div>
+      <div id="smsThread" class="sms-thread" aria-live="polite"></div>
+      <form id="smsForm" class="reply sms-reply">
+        <input id="smsInput" type="text" autocomplete="off" placeholder="Text back (try C or R)">
+        <button type="submit">Send</button>
+      </form>
+    </div>
+
+    <div class="card booking">
+      <div class="bk-head"><h2>Live booking</h2><span id="bkStatus" class="bk-status"></span></div>
+      <div class="bk-row"><span>Ref</span><b id="bk-ref"></b></div>
+      <div class="bk-row"><span>Phone</span><b id="bk-phone"></b></div>
+      <div class="bk-row"><span>Service</span><b id="bk-service"></b></div>
+      <div class="bk-row"><span>Priority</span><b id="bk-priority"></b></div>
+      <div class="bk-row"><span>Name</span><b id="bk-name"></b></div>
+      <div class="bk-row"><span>Address</span><b id="bk-address"></b></div>
+      <div class="bk-row"><span>Time</span><b id="bk-slot"></b></div>
+      <h3 class="tl-title">Timeline</h3>
+      <ol id="timeline" class="timeline"></ol>
       <div id="record" class="record" hidden>
         <span class="muted small">Job written to the CRM</span>
         <pre id="recordJson"></pre>

@@ -244,7 +244,7 @@ class Receptionist {
         if (!trade) for (const [tr, re] of ISSUE_WORDS) if (re.test(t)) { trade = tr; break; }
         if (trade && !this.offered(trade))
           return { say: `I'm sorry, we don't do ${TRADE_LABEL[trade].toLowerCase()}. We specialise in ${this.tradesSentence()}. Is there anything like that I can help with?` };
-        d.issue = t; d.urgent = !!kind || /(urgent|emergency|asap|right now|today)/i.test(t); d.trade = trade;
+        d.kind = kind; d.issue = t; d.urgent = !!kind || /(urgent|emergency|asap|right now|today)/i.test(t); d.trade = trade;
         this.state = 'name';
         const empathy = kind === 'water' ? `Okay, let's stop that water. If you can, turn off the main water valve. ` :
           kind === 'noheat' ? `Oh no, being without heat is no fun. ` :
@@ -268,6 +268,7 @@ class Receptionist {
       case 'confirmAddress': {
         if (/^(no|nope|wrong|not)/i.test(t)) { this.state = 'address'; return { say: `Sorry about that. Could you give me the address again?` }; }
         const inArea = b.area.find(a => new RegExp(a, 'i').test(d.address));
+        d.inArea = inArea || '';
         d.slots = nextSlots(d.urgent, b);
         this.state = 'slot';
         return { say: `${inArea ? `Great, ${inArea} is in our service area. ` : ''}I have ${d.slots[0]}, or ${d.slots[1]}. Which works better?` };
@@ -289,12 +290,24 @@ class Receptionist {
     }
     return { say: `Sorry, could you say that another way?` };
   }
+  service() {
+    const d = this.data, b = this.biz;
+    const byKind = { nocool: /^AC repair/, noheat: b.country === 'GB' ? /^Boiler/ : /^(Furnace|Heat pumps|Boiler)/, water: /^(Leak|Water heaters)/, electric: /^Electrical/ };
+    if (d.kind && byKind[d.kind]) { const m = b.services.find(x => byKind[d.kind].test(x.name)); if (m) return m.name; }
+    const words = (d.issue || '').toLowerCase();
+    const hit = b.services.find(x => x.name.toLowerCase().split(/[ &/]+/).some(w => w.length > 3 && words.includes(w.replace(/s$/, ''))));
+    if (hit) return hit.name;
+    const sameTrade = b.services.find(x => x.trade === d.trade);
+    if (sameTrade) return sameTrade.name;
+    return d.trade ? TRADE_LABEL[d.trade] : 'Home service visit';
+  }
   record() {
     const d = this.data, b = this.biz;
     return {
       action: 'crm.createJob',
       business: b.name,
       customer: d.name, address: d.address,
+      service: this.service(),
       trade: d.trade ? TRADE_LABEL[d.trade] : 'General',
       priority: d.urgent ? 'Emergency' : 'Standard',
       slot: d.slot,
@@ -365,6 +378,9 @@ function setMic(s) {
 
 // ---------------------------------------------------------------- UI
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const TECHS = ['Sam', 'Jordan', 'Alex', 'Riley', 'Casey', 'Morgan'];
+const clock = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const mmss = ms => { const s = Math.max(0, Math.floor(ms / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 async function build(source) {
   $('#result').hidden = true;
@@ -405,6 +421,7 @@ function renderProfile() {
     row('Plan', esc(b.membership)) +
     row('Proof', chips(b.extras)) +
     row('Market', { US: 'United States', GB: 'United Kingdom', AE: 'UAE' }[b.country]);
+  $('#phone').placeholder = { US: '+1 602 555 0100', GB: '+44 7700 900123', AE: '+971 50 123 4567' }[b.country];
   updateGreeting();
   populateVoices();
   resetCall();
@@ -415,9 +432,57 @@ function updateGreeting() {
   app.biz.name = $('#bizName').value.trim() || app.biz.name;
   const r = new Receptionist(app.biz, $('#agentName').value.trim() || 'Ava');
   $('#greeting').textContent = `“${r.greeting()}”`;
-  $('#callBtn').textContent = `Call ${app.biz.name}`;
+  document.querySelectorAll('.bizname').forEach(el => el.textContent = app.biz.name);
+  document.querySelectorAll('.bizphone').forEach(el => el.textContent = app.biz.phone || 'Business line');
 }
 
+// ---------- live session state
+const session = { phone: '', ref: '', tech: '', start: 0, timer: null, booked: false, confirmed: false, awaitingDay: false, closed: false };
+
+function formatPhone(raw) {
+  const d = raw.replace(/[^\d+]/g, '');
+  return d.startsWith('+') ? d.replace(/^(\+\d{1,3})(\d{2,3})(\d{3})(\d+)$/, '$1 $2 $3 $4') : d.replace(/^(\d{3})(\d{3})(\d+)$/, '($1) $2-$3');
+}
+
+// ---------- SMS thread
+async function sms(text, { from = 'biz', typing = 900 } = {}) {
+  const thread = $('#smsThread');
+  if (from === 'biz' && typing) {
+    const t = document.createElement('div');
+    t.className = 'sms biz typing'; t.innerHTML = '<span><i></i><i></i><i></i></span>';
+    thread.appendChild(t); thread.scrollTop = thread.scrollHeight;
+    await sleep(typing);
+    t.remove();
+  }
+  const div = document.createElement('div');
+  div.className = 'sms ' + from;
+  div.innerHTML = `<span>${esc(text)}</span><small>${clock()}${from === 'me' ? ' · Read' : ''}</small>`;
+  thread.appendChild(div);
+  thread.scrollTop = thread.scrollHeight;
+  if (from === 'biz') {
+    $('#smsBadge').hidden = false;
+    timeline(`Text sent: “${text.length > 48 ? text.slice(0, 48) + '…' : text}”`, 'sms');
+  }
+}
+
+// ---------- booking card + timeline
+function field(id, value, state = 'filled') {
+  const el = $(`#bk-${id}`);
+  if (!el) return;
+  el.textContent = value;
+  el.parentElement.className = 'bk-row ' + state;
+}
+function setStatus(text, cls) { const s = $('#bkStatus'); s.textContent = text; s.className = 'bk-status ' + (cls || ''); }
+function timeline(text, kind = 'call') {
+  const li = document.createElement('li');
+  li.className = kind;
+  const t = session.start ? mmss(Date.now() - session.start) : '—';
+  li.innerHTML = `<time>${clock()} <b>${t}</b></time><span>${esc(text)}</span>`;
+  $('#timeline').appendChild(li);
+  li.scrollIntoView({ block: 'nearest' });
+}
+
+// ---------- call transcript
 function bubble(who, text) {
   const div = document.createElement('div');
   div.className = 'msg ' + who;
@@ -430,63 +495,175 @@ function resetCall() {
   app.call = null;
   if (synth) synth.cancel();
   try { rec?.abort(); } catch { }
-  $('#transcript').innerHTML = '<p class="muted center">Press call. The receptionist answers out loud; reply by voice or by typing. Try "my AC stopped working", "how much is it?" or "are you a robot?".</p>';
-  $('#record').hidden = true;
-  $('#callBtn').hidden = false; $('#hangBtn').hidden = true;
-  $('#reply').disabled = true; $('#sendBtn').disabled = true;
-  $('#phoneStatus').textContent = 'Ready';
-  setMic('idle');
+  clearInterval(session.timer);
+  Object.assign(session, { phone: '', ref: '', tech: '', start: 0, timer: null, booked: false, confirmed: false, awaitingDay: false, closed: false });
+  $('#live').hidden = true;
+  $('#phoneForm').hidden = false;
+  $('#callAgain').hidden = true;
 }
 
 async function agentSays(text) {
   bubble('agent', text);
-  $('#phoneStatus').textContent = 'Speaking…';
+  $('#callState').textContent = 'Speaking…';
   await speak(text);
-  if (app.call) { $('#phoneStatus').textContent = 'On call'; listen(); }
+  if (app.call) { $('#callState').textContent = 'On call'; listen(); }
 }
 
-async function startCall() {
+// Step 1: visitor enters their number. Speed to lead: text + call within seconds.
+async function requestCallback(e) {
+  e.preventDefault();
+  const raw = $('#phone').value.trim();
+  if (raw.replace(/\D/g, '').length < 7) { $('#phoneErr').hidden = false; return; }
+  $('#phoneErr').hidden = true;
   updateGreeting();
-  app.call = new Receptionist(app.biz, $('#agentName').value.trim() || 'Ava');
+  const b = app.biz, agent = $('#agentName').value.trim() || 'Ava';
+  session.phone = formatPhone(raw);
+  session.ref = 'BK-' + Math.floor(1000 + Math.random() * 9000);
+  session.tech = TECHS[Math.floor(Math.random() * TECHS.length)];
+  session.requested = Date.now();
+
+  $('#phoneForm').hidden = true;
+  $('#live').hidden = false;
+  $('#smsThread').innerHTML = `<div class="sms-day">Today ${clock()}</div>`;
+  $('#smsTo').textContent = session.phone;
   $('#transcript').innerHTML = '';
-  $('#callBtn').hidden = true; $('#hangBtn').hidden = false;
+  $('#timeline').innerHTML = '';
+  $('#smsBadge').hidden = true;
+  $('#callScreen').className = 'call-screen incoming';
+  $('#callState').textContent = 'Incoming call…';
+  $('#callTimer').textContent = '';
+  for (const k of ['service', 'priority', 'name', 'address', 'slot']) field(k, 'Waiting for the call…', 'pending');
+  field('phone', session.phone);
+  field('ref', session.ref);
+  setStatus('Lead received', '');
+  $('#live').scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+  timeline(`New lead: ${session.phone} asked for a call`, 'lead');
+  await sms(`Hi! This is ${agent} from ${b.name}. Thanks for reaching out. I'm calling you right now from ${b.phone || 'our main line'}. If you miss it, just reply here.`, { typing: 700 });
+  const secs = ((Date.now() - session.requested) / 1000).toFixed(1);
+  timeline(`Calling ${session.phone} · ${secs}s after the request`, 'call');
+  try { navigator.vibrate?.([300, 200, 300]); } catch { }
+}
+
+// Step 2: visitor answers the incoming call
+async function acceptCall() {
+  const agent = $('#agentName').value.trim() || 'Ava';
+  app.call = new Receptionist(app.biz, agent);
+  $('#callScreen').className = 'call-screen active';
+  session.start = Date.now();
+  clearInterval(session.timer);
+  session.timer = setInterval(() => { $('#callTimer').textContent = mmss(Date.now() - session.start); }, 500);
   $('#reply').disabled = false; $('#sendBtn').disabled = false;
-  $('#phoneStatus').textContent = 'Ringing…';
-  await sleep(700);
-  agentSays(app.call.greeting());
+  setStatus('On call', 'live');
+  timeline('Call connected', 'call');
+  await agentSays(app.call.greeting());
   $('#reply').focus();
 }
 
-function endCall(tag) {
+async function declineCall() {
+  $('#callScreen').className = 'call-screen ended';
+  $('#callState').textContent = 'Missed call';
+  setStatus('Missed call · follow-up by text', '');
+  timeline('Call not answered', 'call');
+  await sms(`Sorry we missed you! What's going on? Reply here with the problem and I'll get you booked, or call us back at ${app.biz.phone || 'our main line'}.`);
+  $('#callAgain').hidden = false;
+}
+
+async function endCall(tag) {
   const r = app.call;
   app.call = null;
   try { rec?.abort(); } catch { }
-  $('#callBtn').hidden = false; $('#callBtn').textContent = `Call ${app.biz.name} again`;
-  $('#hangBtn').hidden = true;
+  clearInterval(session.timer);
+  const dur = session.start ? mmss(Date.now() - session.start) : '0:00';
+  $('#callScreen').className = 'call-screen ended';
+  $('#callState').textContent = `Call ended · ${dur}`;
   $('#reply').disabled = true; $('#sendBtn').disabled = true;
-  $('#phoneStatus').textContent = tag ? `Call ended · ${tag}` : 'Call ended';
   setMic('idle');
-  if (r && r.data.slot) showRecord(r);
+  timeline(`Call ended (${tag || 'hung up'}) · ${dur}`, 'call');
+  $('#callAgain').hidden = false;
+  if (!r) return;
+  const d = r.data, first = (d.name || '').split(' ')[0];
+  if (session.booked) {
+    setStatus('Booked', 'done');
+    await sms(`Call summary (${dur}): ${r.service()}, ${d.urgent ? 'emergency' : 'standard'} priority, ${d.slot}. Ref ${session.ref}. Thanks${first ? ', ' + first : ''}!`);
+    await sleep(2500);
+    if (session.closed) return;
+    await sms(`${session.tech} is your technician (4.9★, licensed and insured). They'll text you when they're on the way.`);
+    timeline(`Technician assigned: ${session.tech}`, 'lead');
+  } else if (tag === 'Transferred to a human') {
+    setStatus('Transferred to team', '');
+    await sms(`Connecting you with our team now. Your details are saved under ref ${session.ref}, so you won't need to repeat yourself.`);
+  } else if (tag !== 'Gas safety script') {
+    setStatus('Not booked · follow-up by text', '');
+    await sms(`Thanks for talking with us${first ? ', ' + first : ''}. We didn't get a time booked. Reply here with a day that works and I'll lock it in.`);
+  }
 }
 
-function showRecord(r) {
-  $('#record').hidden = false;
-  $('#recordJson').textContent = JSON.stringify(r.record(), null, 2);
-}
-
+// Step 3: each caller turn updates the call, the card and the texts
 async function userSays(text) {
   if (!app.call || !text.trim()) return;
   try { rec?.abort(); } catch { }
   bubble('caller', text);
   const r = app.call;
+  const before = r.state;
   const out = r.handle(text);
-  if (out.booked) showRecord(r);
-  await agentSays(out.say);
+  const d = r.data, b = app.biz;
+  const speaking = agentSays(out.say);
+
+  if (before === 'issue' && r.state === 'name') {
+    field('service', r.service());
+    field('priority', d.urgent ? 'Emergency' : 'Standard', d.urgent ? 'filled urgent' : 'filled');
+    timeline(`Issue identified: ${r.service()}${d.urgent ? ' (emergency)' : ''}`, 'call');
+    sms(`Got it: ${r.service().toLowerCase()}${d.urgent ? '. Marked as an EMERGENCY, so you go to the front of the queue' : ''}. Your ref is ${session.ref}.`);
+  }
+  if (before === 'name' && r.state === 'address') {
+    field('name', d.name);
+    timeline(`Caller name: ${d.name}`, 'call');
+  }
+  if (before === 'address' && r.state === 'confirmAddress') field('address', d.address, 'filled unconfirmed');
+  if (before === 'confirmAddress' && r.state === 'slot') {
+    field('address', d.address + (d.inArea ? `  ✓ ${d.inArea}` : ''));
+    timeline(`Address confirmed${d.inArea ? ' · in service area' : ''}`, 'call');
+    sms(`Address on file: ${d.address}${d.inArea ? ` (in our ${d.inArea} service area)` : ''}. Pick a time on the call and I'll text you the booking.`);
+  }
+  if (out.booked) {
+    session.booked = true;
+    field('slot', d.slot);
+    setStatus('Booked · awaiting confirmation', 'done');
+    timeline(`Booked: ${d.slot}`, 'lead');
+    sms(`Booked: ${r.service()} with ${b.name}, ${d.slot}, at ${d.address}. Reply C to confirm or R to reschedule.`);
+    $('#record').hidden = false;
+    $('#recordJson').textContent = JSON.stringify({ ...r.record(), phone: session.phone, ref: session.ref }, null, 2);
+  }
+  await speaking;
   if (out.end) endCall(out.tag);
 }
 
+// Visitor replies by text
+async function smsReply(e) {
+  e.preventDefault();
+  const v = $('#smsInput').value.trim(); if (!v) return;
+  $('#smsInput').value = '';
+  await sms(v, { from: 'me' });
+  timeline(`Customer texted: “${v}”`, 'sms-in');
+  if (/^stop$/i.test(v)) { session.closed = true; return sms(`You're unsubscribed and won't get more texts from ${app.biz.name}.`); }
+  if (/^c(onfirm)?$/i.test(v) && session.booked) {
+    session.confirmed = true; setStatus('Confirmed by customer', 'done');
+    timeline('Customer confirmed by text', 'lead');
+    return sms(`Confirmed. See you then! We'll text a reminder the evening before.`);
+  }
+  if (/^r(eschedule)?$/i.test(v) && session.booked) { session.awaitingDay = true; return sms(`No problem. What day and time works better?`); }
+  if (session.awaitingDay) {
+    session.awaitingDay = false;
+    field('slot', v + ' (moved by text)');
+    setStatus('Rescheduled by text', 'done');
+    timeline(`Rescheduled to “${v}”`, 'lead');
+    return sms(`Done. I've moved you to ${v}. Reply C to confirm.`);
+  }
+  return sms(`Thanks, I've added that to your booking notes so the technician sees it.`);
+}
+
 function init() {
-  // samples
   $('#samples').innerHTML = SAMPLES.map(s => `<button type="button" class="sample" data-id="${s.id}">${esc(s.label)}</button>`).join('');
   $('#samples').addEventListener('click', e => {
     const b = e.target.closest('[data-id]'); if (!b) return;
@@ -506,13 +683,17 @@ function init() {
   });
   $('#bizName').addEventListener('input', updateGreeting);
   $('#agentName').addEventListener('input', updateGreeting);
-  $('#callBtn').addEventListener('click', startCall);
+  $('#phoneForm').addEventListener('submit', requestCallback);
+  $('#acceptBtn').addEventListener('click', acceptCall);
+  $('#declineBtn').addEventListener('click', declineCall);
   $('#hangBtn').addEventListener('click', () => endCall('You hung up'));
+  $('#callAgain').addEventListener('click', () => { resetCall(); $('#phone').focus(); });
   $('#replyForm').addEventListener('submit', e => {
     e.preventDefault();
     const v = $('#reply').value; $('#reply').value = '';
     userSays(v);
   });
+  $('#smsForm').addEventListener('submit', smsReply);
   $('#voiceOn').addEventListener('change', e => { app.voiceOn = e.target.checked; if (!app.voiceOn && synth) synth.cancel(); });
   const mic = $('#micOn');
   if (!SR) { mic.checked = false; mic.disabled = true; mic.parentElement.title = 'Speech recognition needs Chrome, Edge or Safari'; }
