@@ -293,7 +293,8 @@ class Receptionist {
   service() {
     const d = this.data, b = this.biz;
     const byKind = { nocool: /^AC repair/, noheat: b.country === 'GB' ? /^Boiler/ : /^(Furnace|Heat pumps|Boiler)/, water: /^(Leak|Water heaters)/, electric: /^Electrical/ };
-    if (d.kind && byKind[d.kind]) { const m = b.services.find(x => byKind[d.kind].test(x.name)); if (m) return m.name; }
+    if (d.kind === 'water') { const m = b.services.find(x => /^Leak/.test(x.name)) || b.services.find(x => /^(Water heaters|Drain)/.test(x.name)); if (m) return m.name; }
+    else if (d.kind && byKind[d.kind]) { const m = b.services.find(x => byKind[d.kind].test(x.name)); if (m) return m.name; }
     const words = (d.issue || '').toLowerCase();
     const hit = b.services.find(x => x.name.toLowerCase().split(/[ &/]+/).some(w => w.length > 3 && words.includes(w.replace(/s$/, ''))));
     if (hit) return hit.name;
