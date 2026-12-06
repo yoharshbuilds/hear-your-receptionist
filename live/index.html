@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ava Live Receptionist</title>
+<meta name="description" content="Paste a home-service company's website and talk to its AI receptionist in English, Hindi or nine other Indian languages. Powered by Sarvam AI. Unofficial demo.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="live.css">
+</head>
+<body>
+
+<header class="nav wrap">
+  <a class="logo" href="./"><span class="dot" aria-hidden="true"></span>Ava<span class="logo-sub">live receptionist</span></a>
+  <nav class="links">
+    <a href="#studio">Demo</a>
+    <a href="#languages">Languages</a>
+    <a href="../report/">Market report</a>
+  </nav>
+  <a class="pill-cta" href="#start">Try it free</a>
+</header>
+
+<main>
+<section class="hero wrap" id="start">
+  <div class="hero-copy">
+    <p class="badge"><span class="live-dot" aria-hidden="true"></span>Unofficial demo · voice powered by Sarvam AI</p>
+    <h1>Every call answered.<br><span class="hl">Every job booked.</span></h1>
+    <p class="lede">Paste a home-service company's website. In under a minute, Ava learns its services, towns and hours, then picks up the phone, books the job and texts the customer at every step.</p>
+    <form id="buildForm" class="build">
+      <input id="url" type="text" inputmode="url" autocomplete="off" placeholder="yourcompany.com" aria-label="Company website">
+      <button type="submit" class="btn primary">Meet your receptionist</button>
+    </form>
+    <div class="samples"><span>No site handy? Try</span><span id="samples"></span></div>
+    <ol id="steps" class="steps" hidden>
+      <li>Reading the website</li><li>Learning services and area</li><li>Briefing Ava</li><li>Ready</li>
+    </ol>
+    <p id="error" class="error" hidden></p>
+  </div>
+  <div class="hero-card" aria-hidden="true">
+    <div class="ring-card">
+      <div class="rc-top"><span class="rc-avatar">A</span><div><b>Ava</b><small>answering for <span id="heroBiz">your company</span></small></div><span class="rc-time">0:07</span></div>
+      <p class="rc-line">“Thanks for calling. Is this an emergency, or how can I help?”</p>
+      <p class="rc-line me">“Mera AC kaam nahi kar raha.”</p>
+      <p class="rc-line">“Koi baat nahi, main abhi technician book kar deti hoon. Aapka naam?”</p>
+    </div>
+    <div class="sticker s1">Booked ✓</div>
+    <div class="sticker s2">Texted 3 updates</div>
+  </div>
+</section>
+
+<section class="facts wrap">
+  <div><b>11</b><span>languages it can speak, from Hindi to Tamil</span></div>
+  <div><b>1 link</b><span>is all a sales rep needs to show a prospect their own receptionist</span></div>
+  <div><b>Every step</b><span>is texted to the customer as the call happens</span></div>
+</section>
+
+<section class="studio wrap" id="studio" hidden>
+  <div class="studio-head">
+    <div>
+      <p class="eyebrow">Live studio</p>
+      <h2>Call <span class="bizname">the business</span></h2>
+    </div>
+    <div class="profile" id="profile"></div>
+  </div>
+
+  <div class="setup">
+    <label>Your phone<input id="phone" type="tel" autocomplete="tel" placeholder="+91 98765 43210"></label>
+    <label>Receptionist<input id="agentName" type="text" value="Ava"></label>
+    <label>Voice<select id="speaker">
+      <option value="priya">Priya</option><option value="simran">Simran</option><option value="ritu">Ritu</option><option value="shubh">Shubh</option>
+    </select></label>
+    <button id="callMe" class="btn primary" type="button">Call me</button>
+    <span id="engine" class="engine"></span>
+  </div>
+
+  <div class="grid">
+    <!-- Phone call -->
+    <div class="device call" id="callDevice">
+      <div class="dev-bar"><span>Phone call</span><span id="timer" class="timer"></span></div>
+      <div class="caller">
+        <span class="avatar">A</span>
+        <b class="bizname"></b>
+        <span id="callState" class="muted">Ready when you are</span>
+      </div>
+      <div class="incoming" id="incoming" hidden>
+        <button id="decline" class="round red" type="button" aria-label="Decline">✕</button>
+        <button id="accept" class="round green" type="button" aria-label="Answer">✆</button>
+      </div>
+      <div id="transcript" class="transcript" aria-live="polite"></div>
+      <div class="talk" id="talk" hidden>
+        <button id="mic" class="mic" type="button" aria-label="Tap to talk"><span class="mic-ring"></span>🎙</button>
+        <span id="micHint" class="muted small">Tap to talk, tap again to send</span>
+        <form id="typeForm" class="type"><input id="typeInput" autocomplete="off" placeholder="…or type"><button class="btn" type="submit">Send</button></form>
+        <button id="hang" class="btn red" type="button">Hang up</button>
+      </div>
+    </div>
+
+    <!-- Messages -->
+    <div class="device msgs">
+      <div class="dev-bar"><span>Messages</span><span class="muted" id="smsTo"></span></div>
+      <div class="chat-head"><span class="avatar small">A</span><div><b class="bizname"></b><small class="bizphone muted"></small></div></div>
+      <div id="thread" class="thread" aria-live="polite"><p class="empty muted">Texts from the business show up here during the call.</p></div>
+      <form id="smsForm" class="type sms"><input id="smsInput" autocomplete="off" placeholder="Text back (try C or R)"><button class="btn" type="submit">Send</button></form>
+    </div>
+
+    <!-- Booking -->
+    <div class="booking">
+      <div class="bk-head"><h3>Live booking</h3><span id="bkStatus" class="bk-status">Waiting</span></div>
+      <dl id="bk">
+        <div data-k="ref"><dt>Ref</dt><dd>—</dd></div>
+        <div data-k="service"><dt>Service</dt><dd>—</dd></div>
+        <div data-k="priority"><dt>Priority</dt><dd>—</dd></div>
+        <div data-k="name"><dt>Name</dt><dd>—</dd></div>
+        <div data-k="address"><dt>Address</dt><dd>—</dd></div>
+        <div data-k="slot"><dt>Time</dt><dd>—</dd></div>
+        <div data-k="language"><dt>Language</dt><dd>—</dd></div>
+      </dl>
+      <h4>Timeline</h4>
+      <ol id="timeline" class="timeline"></ol>
+    </div>
+  </div>
+  <p class="note">The call and texts run in this browser; nothing is sent to your real phone. Ava's brain, voice and ears are Sarvam AI (chat, Bulbul, Saaras) behind a small server that keeps the key private. If Sarvam is offline, a scripted English receptionist takes over.</p>
+</section>
+
+<section class="langs wrap" id="languages">
+  <div class="langs-copy">
+    <p class="eyebrow">Speaks like your customers</p>
+    <h2>Callers don't switch languages for you. <span class="hl">Ava switches for them.</span></h2>
+    <p>Speak in any of these and Ava replies in the same language, while the booking and texts stay in English for your team. That matters in places like Dubai, where most residents are expatriates and Hindi, Urdu and Malayalam are everyday languages.</p>
+  </div>
+  <ul class="lang-chips">
+    <li><b>English</b><span>“My AC stopped cooling”</span></li>
+    <li><b>हिन्दी</b><span>“मेरा AC काम नहीं कर रहा”</span></li>
+    <li><b>தமிழ்</b><span>“என் AC வேலை செய்யவில்லை”</span></li>
+    <li><b>മലയാളം</b><span>“എന്റെ AC പ്രവർത്തിക്കുന്നില്ല”</span></li>
+    <li><b>తెలుగు</b><span>“నా AC పని చేయడం లేదు”</span></li>
+    <li><b>বাংলা</b><span>“আমার AC কাজ করছে না”</span></li>
+    <li><b>मराठी</b><span>“माझा AC चालत नाही”</span></li>
+    <li><b>ಕನ್ನಡ</b><span>“ನನ್ನ AC ಕೆಲಸ ಮಾಡುತ್ತಿಲ್ಲ”</span></li>
+  </ul>
+</section>
+
+<section class="how wrap">
+  <p class="eyebrow">How it works</p>
+  <div class="how-grid">
+    <div><span class="n">1</span><h3>Reads the website</h3><p>Name, phone, services, service area, hours, plans and reviews, pulled straight from the company's own site.</p></div>
+    <div><span class="n">2</span><h3>Talks like a great CSR</h3><p>Sarvam's chat model runs the call: it triages emergencies, takes the name and address, reads them back and offers real slots.</p></div>
+    <div><span class="n">3</span><h3>Books and texts</h3><p>Every captured detail updates the booking and goes out as a text, so the customer always knows what happens next.</p></div>
+  </div>
+</section>
+</main>
+
+<footer class="foot wrap">
+  <span>Built by Harsh Shah as an unofficial demo for Broccoli. Not affiliated with or endorsed by Broccoli. Sample businesses are fictional.</span>
+  <span><a href="../">Classic demo</a> · <a href="../report/">UK &amp; Dubai report</a> · <a href="../weather/">Weather Outbound</a></span>
+</footer>
+
+<script src="../config.js"></script>
+<script src="../samples.js"></script>
+<script src="../receptionist.js"></script>
+<script src="live.js"></script>
+</body>
+</html>

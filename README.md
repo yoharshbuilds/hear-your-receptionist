@@ -28,3 +28,11 @@ Unofficial. Not affiliated with Broccoli.
 3. Use the Vercel URL, or point `config.js` → `window.API_BASE` at it from GitHub Pages.
 
 Without the relay the page runs in page-only mode.
+
+## Ava live receptionist (`/live/`, powered by Sarvam AI)
+A newer page where the receptionist runs on Sarvam AI: its chat model handles the conversation, Bulbul provides the voice, and Saaras transcribes the caller. Callers can speak English, Hindi or other Indian languages and Ava replies in the same language. The booking card and texts update as the call goes.
+
+- **Run it with Sarvam:** create a `.env` file containing `SARVAM_API_KEY=...` (git ignores it), run `node server.mjs`, then open http://localhost:8787/live/
+- **Without a key** (including on GitHub Pages) it falls back to a scripted English receptionist using the browser's voice.
+- **For a shareable link with Sarvam on:** deploy to Vercel and set `SARVAM_API_KEY` there.
+- **Optional overrides:** `SARVAM_CHAT_MODEL` (default `sarvam-105b-conversations`) and `SARVAM_TTS_MODEL` (default `bulbul:v3`).

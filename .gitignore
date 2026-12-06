@@ -1,1 +1,4 @@
 OUTREACH.md
+.env
+node_modules
+.vercel
