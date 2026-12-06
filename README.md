@@ -19,3 +19,12 @@ The sample businesses in `samples.js` are fictional.
 `python3 -m http.server 8000`, then open http://localhost:8000
 
 Unofficial. Not affiliated with Broccoli.
+
+## Live WhatsApp updates (optional)
+`/api` holds a small WhatsApp relay for Vercel. It sends the booking texts to the visitor's real WhatsApp through the Twilio sandbox and reads their replies back into the page. To switch it on:
+
+1. Create a Twilio account and open Messaging → Try it out → Send a WhatsApp message to get the sandbox number and join code.
+2. Deploy this repo to Vercel and set these environment variables: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_WHATSAPP_FROM` (e.g. `+14155238886`), `TWILIO_SANDBOX_JOIN_CODE`, and optionally `ALLOWED_ORIGINS`.
+3. Use the Vercel URL, or point `config.js` → `window.API_BASE` at it from GitHub Pages.
+
+Without the relay the page runs in page-only mode.

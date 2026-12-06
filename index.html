@@ -70,6 +70,20 @@
         <button type="submit" class="primary">Call me</button>
       </form>
       <p id="phoneErr" class="error small" hidden>Enter a full phone number.</p>
+      <div id="waStep" class="wa-step" hidden>
+        <b>Get the live updates on your real WhatsApp</b>
+        <ol>
+          <li>Tap the button. WhatsApp opens with <code id="waCode"></code> already typed.</li>
+          <li>Hit send. The call starts here automatically.</li>
+        </ol>
+        <a id="waLink" class="wa-btn" href="#" target="_blank" rel="noopener">Open WhatsApp</a>
+        <p class="small muted">Or send that message to <span id="waNumber"></span> from your phone.</p>
+        <p id="waState" class="wa-state"></p>
+        <div class="wa-alt">
+          <button type="button" id="waJoined">I've sent it</button>
+          <button type="button" id="waSkip">Skip, show texts on this page only</button>
+        </div>
+      </div>
       <button id="callAgain" type="button" hidden>Start over with another number</button>
       <div class="settings">
         <label class="field small-field">Receptionist voice<select id="voice"></select></label>
@@ -78,7 +92,7 @@
           <label><input type="checkbox" id="micOn" checked> Answer with my mic</label>
         </div>
       </div>
-      <p class="demo-note">Demo: the call and the texts run in this browser. Nothing is sent to your real phone. A live version would use a phone provider such as Twilio or Vapi.</p>
+      <p class="demo-note" id="demoNote">Demo: the call and the texts run in this browser. Nothing is sent to your real phone.</p>
     </div>
   </div>
 
@@ -156,6 +170,7 @@
 
 <footer class="wrap small muted">Built by Harsh Shah · <a href="report/">UK &amp; Dubai customer analysis</a> · <a href="weather/">Weather-triggered Outbound prototype</a></footer>
 
+<script src="config.js"></script>
 <script src="samples.js"></script>
 <script src="receptionist.js"></script>
 </body>

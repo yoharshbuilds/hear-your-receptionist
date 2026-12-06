@@ -437,6 +437,43 @@ function updateGreeting() {
 }
 
 // ---------- live session state
+// ---------- WhatsApp relay (optional; see /api)
+const API = () => (window.API_BASE || '');
+app.wa = { enabled: false, number: '', joinCode: '' };
+async function loadWhatsAppConfig() {
+  try {
+    const r = await fetch(API() + '/api/config');
+    if (!r.ok) return;
+    const c = await r.json();
+    app.wa = { enabled: !!c.enabled, number: c.whatsappNumber || '', joinCode: c.joinCode || '' };
+    if (app.wa.enabled) $('#demoNote').textContent = 'The call runs in this browser. The texts go to your real WhatsApp once you connect it, or stay on this page if you skip.';
+  } catch { /* static hosting without the API: page-only mode */ }
+}
+const e164 = raw => { const d = raw.replace(/[^\d+]/g, ''); return /^\+\d{8,15}$/.test(d) ? d : null; };
+async function pushWhatsApp(text) {
+  try {
+    const r = await fetch(API() + '/api/notify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ to: session.e164, text: `*${app.biz.name}*\n${text}` }) });
+    return r.ok;
+  } catch { return false; }
+}
+async function pollInbox() {
+  if (!session.wa || !session.e164 || Date.now() - session.since > 30 * 60e3) return;
+  try {
+    const r = await fetch(`${API()}/api/inbox?from=${encodeURIComponent(session.e164)}&since=${session.since}`);
+    if (r.ok) {
+      const { messages } = await r.json();
+      for (const m of messages) {
+        if (session.seen.has(m.sid)) continue;
+        session.seen.add(m.sid);
+        if (/^join\s/i.test(m.body)) { session.joined = true; continue; }
+        session.joined = true;
+        if (session.inSession) customerText(m.body, true);
+      }
+    }
+  } catch { }
+  session.poll = setTimeout(pollInbox, 2500);
+}
+
 const session = { phone: '', ref: '', tech: '', start: 0, timer: null, booked: false, confirmed: false, awaitingDay: false, closed: false };
 
 function formatPhone(raw) {
@@ -456,7 +493,13 @@ async function sms(text, { from = 'biz', typing = 900 } = {}) {
   }
   const div = document.createElement('div');
   div.className = 'sms ' + from;
-  div.innerHTML = `<span>${esc(text)}</span><small>${clock()}${from === 'me' ? ' · Read' : ''}</small>`;
+  const via = from === 'me' && arguments[1]?.viaWA ? ' · from WhatsApp' : from === 'me' ? ' · Read' : '';
+  div.innerHTML = `<span>${esc(text)}</span><small>${clock()}${via}</small>`;
+  if (from === 'biz' && session.wa) {
+    const note = div.querySelector('small');
+    note.textContent += ' · sending to WhatsApp…';
+    pushWhatsApp(text).then(ok => { note.textContent = `${clock()} · ${ok ? 'Delivered to WhatsApp ✓' : 'WhatsApp not delivered'}`; if (!ok) note.classList.add('fail'); });
+  }
   thread.appendChild(div);
   thread.scrollTop = thread.scrollHeight;
   if (from === 'biz') {
@@ -496,7 +539,9 @@ function resetCall() {
   if (synth) synth.cancel();
   try { rec?.abort(); } catch { }
   clearInterval(session.timer);
-  Object.assign(session, { phone: '', ref: '', tech: '', start: 0, timer: null, booked: false, confirmed: false, awaitingDay: false, closed: false });
+  clearTimeout(session.poll);
+  Object.assign(session, { phone: '', e164: null, ref: '', tech: '', start: 0, timer: null, booked: false, confirmed: false, awaitingDay: false, closed: false, wa: false, joined: false, inSession: false, seen: new Set(), since: 0, poll: null });
+  $('#waStep').hidden = true;
   $('#live').hidden = true;
   $('#phoneForm').hidden = false;
   $('#callAgain').hidden = true;
@@ -513,9 +558,15 @@ async function agentSays(text) {
 async function requestCallback(e) {
   e.preventDefault();
   const raw = $('#phone').value.trim();
-  if (raw.replace(/\D/g, '').length < 7) { $('#phoneErr').hidden = false; return; }
+  if (raw.replace(/\D/g, '').length < 7) { $('#phoneErr').textContent = 'Enter a full phone number.'; $('#phoneErr').hidden = false; return; }
   $('#phoneErr').hidden = true;
   updateGreeting();
+  session.e164 = e164(raw);
+  if (app.wa.enabled && !session.wa && !session.skipWA) {
+    if (!session.e164) { $('#phoneErr').textContent = 'For WhatsApp, include your country code, e.g. +1 or +44.'; $('#phoneErr').hidden = false; return; }
+    return connectWhatsApp();
+  }
+  session.skipWA = false;
   const b = app.biz, agent = $('#agentName').value.trim() || 'Ava';
   session.phone = formatPhone(raw);
   session.ref = 'BK-' + Math.floor(1000 + Math.random() * 9000);
@@ -538,7 +589,8 @@ async function requestCallback(e) {
   setStatus('Lead received', '');
   $('#live').scrollIntoView({ behavior: 'smooth', block: 'start' });
 
-  timeline(`New lead: ${session.phone} asked for a call`, 'lead');
+  session.inSession = true;
+  timeline(`New lead: ${session.phone} asked for a call${session.wa ? ' · WhatsApp connected' : ''}`, 'lead');
   await sms(`Hi! This is ${agent} from ${b.name}. Thanks for reaching out. I'm calling you right now from ${b.phone || 'our main line'}. If you miss it, just reply here.`, { typing: 700 });
   const secs = ((Date.now() - session.requested) / 1000).toFixed(1);
   timeline(`Calling ${session.phone} · ${secs}s after the request`, 'call');
@@ -644,8 +696,12 @@ async function smsReply(e) {
   e.preventDefault();
   const v = $('#smsInput').value.trim(); if (!v) return;
   $('#smsInput').value = '';
-  await sms(v, { from: 'me' });
-  timeline(`Customer texted: “${v}”`, 'sms-in');
+  customerText(v, false);
+}
+
+async function customerText(v, viaWA) {
+  await sms(v, { from: 'me', viaWA });
+  timeline(`Customer ${viaWA ? 'replied on WhatsApp' : 'texted'}: “${v}”`, 'sms-in');
   if (/^stop$/i.test(v)) { session.closed = true; return sms(`You're unsubscribed and won't get more texts from ${app.biz.name}.`); }
   if (/^c(onfirm)?$/i.test(v) && session.booked) {
     session.confirmed = true; setStatus('Confirmed by customer', 'done');
@@ -663,7 +719,47 @@ async function smsReply(e) {
   return sms(`Thanks, I've added that to your booking notes so the technician sees it.`);
 }
 
+async function connectWhatsApp() {
+  const raw = $('#phone').value.trim();
+  session.phone = formatPhone(raw);
+  session.since = Date.now() - 60e3;
+  session.seen = new Set();
+  const digits = app.wa.number.replace(/\D/g, '');
+  const link = `https://wa.me/${digits}?text=${encodeURIComponent('join ' + app.wa.joinCode)}`;
+  $('#waLink').href = link;
+  $('#waCode').textContent = 'join ' + app.wa.joinCode;
+  $('#waNumber').textContent = app.wa.number;
+  $('#waState').textContent = 'Waiting for your WhatsApp message…';
+  $('#phoneForm').hidden = true;
+  $('#waStep').hidden = false;
+  session.waiting = true;
+  clearTimeout(session.poll);
+  session.wa = true;
+  pollInbox();
+  // When the join message arrives, start the call automatically.
+  const check = setInterval(() => {
+    if (!session.waiting) return clearInterval(check);
+    if (session.joined) { clearInterval(check); waReady(); }
+  }, 500);
+}
+function waReady() {
+  if (!session.waiting) return;
+  session.waiting = false;
+  $('#waState').textContent = 'WhatsApp connected ✓';
+  setTimeout(() => { $('#waStep').hidden = true; }, 1200);
+  requestCallback({ preventDefault() { } });
+}
+function skipWhatsApp() {
+  session.waiting = false;
+  session.wa = false;
+  session.skipWA = true;
+  clearTimeout(session.poll);
+  $('#waStep').hidden = true;
+  requestCallback({ preventDefault() { } });
+}
+
 function init() {
+  loadWhatsAppConfig();
   $('#samples').innerHTML = SAMPLES.map(s => `<button type="button" class="sample" data-id="${s.id}">${esc(s.label)}</button>`).join('');
   $('#samples').addEventListener('click', e => {
     const b = e.target.closest('[data-id]'); if (!b) return;
@@ -694,6 +790,8 @@ function init() {
     userSays(v);
   });
   $('#smsForm').addEventListener('submit', smsReply);
+  $('#waJoined').addEventListener('click', () => { session.joined = true; waReady(); });
+  $('#waSkip').addEventListener('click', skipWhatsApp);
   $('#voiceOn').addEventListener('change', e => { app.voiceOn = e.target.checked; if (!app.voiceOn && synth) synth.cancel(); });
   const mic = $('#micOn');
   if (!SR) { mic.checked = false; mic.disabled = true; mic.parentElement.title = 'Speech recognition needs Chrome, Edge or Safari'; }

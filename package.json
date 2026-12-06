@@ -1,0 +1,6 @@
+{
+  "name": "hear-your-receptionist",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" }
+}
